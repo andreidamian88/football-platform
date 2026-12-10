@@ -87,6 +87,38 @@ def get_club_behaviour(connection):
         return []
 
 
+def get_club_branding(connection, club_name):
+
+    try:
+        cursor = connection.cursor()
+
+        cursor.execute("""
+            SELECT
+                c.club_id,
+                c.club_name,
+                cb.badge_path,
+                cb.primary_colour,
+                cb.secondary_colour,
+                cb.accent_colour
+            FROM clubs c
+            JOIN club_branding cb
+                ON c.club_id = cb.club_id
+            WHERE c.club_name = %s;
+        """, (club_name,))
+
+        result = cursor.fetchone()
+
+        cursor.close()
+
+        return result
+
+    except psycopg2.Error as error:
+        st.error("Could not retrieve club branding.")
+        st.error(str(error))
+
+        return None
+
+
 # ==========================================
 # RETRIEVE COMPETITION OVERVIEW
 # ==========================================
@@ -584,6 +616,21 @@ selected_club = st.selectbox(
     "Select a football club",
     club_names
 )
+# Retrieve selected club branding from PostgreSQL
+branding_connection = get_database_connection()
+
+if branding_connection:
+    try:
+        club_branding = get_club_branding(
+            branding_connection,
+            selected_club
+        )
+
+        
+    finally:
+        branding_connection.close()
+else:
+    club_branding = None
 
 # Retrieve selected club's records
 selected_data = club_df[
@@ -600,36 +647,42 @@ away_row = selected_data[
 ].iloc[0]
 
 
+
 # ==========================================
-# GOALLENS CLUB INTELLIGENCE CARD
+# GOALLENS DYNAMIC CLUB BRANDING
 # ==========================================
 
-# Club colours for the visual identity
-club_colours = {
-    "Manchester City FC": "#71B4D7",
-    "Liverpool FC": "#C8102E",
-    "Arsenal FC": "#EF0107",
-    "Chelsea FC": "#034694",
-    "Manchester United FC": "#DA291C",
-    "Tottenham Hotspur FC": "#132257",
-    "West Ham United FC": "#7A263A"
-}
+if club_branding:
 
-# Use the club colour, or emerald as the default
-club_colour = club_colours.get(selected_club, "#16A36A")
-# Club badge path
-club_badge_path = (
-    PROJECT_ROOT
-    / "09_Assets"
-    / "club_badges"
-    / "premier_league"
-    / "manchester_city.png"
-)
-# Load and encode the club badge
-with open(club_badge_path, "rb") as image_file:
-    club_badge_base64 = base64.b64encode(
-        image_file.read()
-    ).decode("utf-8")
+    club_id = club_branding[0]
+    club_name = club_branding[1]
+    badge_path = PROJECT_ROOT / club_branding[2]
+
+    club_colour = club_branding[3]
+    secondary_colour = club_branding[4]
+    accent_colour = club_branding[5]
+
+    # Load and encode the selected club badge
+    if badge_path.is_file():
+
+        with open(badge_path, "rb") as image_file:
+            club_badge_base64 = base64.b64encode(
+                image_file.read()
+            ).decode("utf-8")
+
+    else:
+        club_badge_base64 = None
+        st.warning(f"Badge not found for {club_name}.")
+
+else:
+    club_id = None
+    club_name = selected_club
+    club_colour = "#16A36A"
+    secondary_colour = "#FFFFFF"
+    accent_colour = "#1C2C5B"
+    club_badge_base64 = None
+
+
 
 
 st.html(
@@ -641,11 +694,11 @@ st.html(
         border-radius: 14px;
         background:
             radial-gradient(
-               ellipse at 12% 50%,
-               {club_colour}88 0%,
-               {club_colour}45 35%,
-             transparent 75%
-         ),
+                 ellipse at 12% 50%,
+                 {club_colour}AA 0%,
+                 {club_colour}55 35%,
+                 transparent 75%
+            ),
             linear-gradient(110deg, #17211c, #101713);
         border: 1px solid #29372f;
         box-shadow: inset 0 0 35px rgba(0,0,0,0.25);
@@ -664,14 +717,14 @@ st.html(
         <div style="
              display: flex;
              align-items: center;
-             gap: 22px;
+             gap: 26px;
              margin-bottom: 8px;
          ">
              <img
              src="data:image/png;base64,{club_badge_base64}"
              style="
-                 width: 75px;
-                 height: 75px;
+                 width: 90px;
+                 height: 90px;
                  object-fit: contain;
              "
          >

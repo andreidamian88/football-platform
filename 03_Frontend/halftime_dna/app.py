@@ -9,6 +9,16 @@ from pathlib import Path
 import base64 
 
 # ==========================================
+# GOALLENS BACKEND
+# ==========================================
+
+PROJECT_ROOT = Path(__file__).resolve().parents[2]
+
+import sys
+sys.path.insert(0, str(PROJECT_ROOT / "02_Backend"))
+
+from branding.club_branding import get_club_branding
+# ==========================================
 # GOALLENS - HALF-TIME DNA
 # ==========================================
 
@@ -20,6 +30,9 @@ st.set_page_config(
 # Database configuration
 PROJECT_ROOT = Path(__file__).resolve().parent.parent.parent
 load_dotenv(PROJECT_ROOT / ".env")
+import sys
+sys.path.insert(0, str(PROJECT_ROOT / "02_Backend"))
+from branding.club_branding import get_club_branding
 # ==========================================
 
 # ==========================================
@@ -87,36 +100,7 @@ def get_club_behaviour(connection):
         return []
 
 
-def get_club_branding(connection, club_name):
-
-    try:
-        cursor = connection.cursor()
-
-        cursor.execute("""
-            SELECT
-                c.club_id,
-                c.club_name,
-                cb.badge_path,
-                cb.primary_colour,
-                cb.secondary_colour,
-                cb.accent_colour
-            FROM clubs c
-            JOIN club_branding cb
-                ON c.club_id = cb.club_id
-            WHERE c.club_name = %s;
-        """, (club_name,))
-
-        result = cursor.fetchone()
-
-        cursor.close()
-
-        return result
-
-    except psycopg2.Error as error:
-        st.error("Could not retrieve club branding.")
-        st.error(str(error))
-
-        return None
+from branding.club_branding import get_club_branding
 
 
 # ==========================================
@@ -617,20 +601,8 @@ selected_club = st.selectbox(
     club_names
 )
 # Retrieve selected club branding from PostgreSQL
-branding_connection = get_database_connection()
+club_branding = get_club_branding(selected_club)
 
-if branding_connection:
-    try:
-        club_branding = get_club_branding(
-            branding_connection,
-            selected_club
-        )
-
-        
-    finally:
-        branding_connection.close()
-else:
-    club_branding = None
 
 # Retrieve selected club's records
 selected_data = club_df[
@@ -649,21 +621,23 @@ away_row = selected_data[
 
 
 # ==========================================
+
+# ==========================================
 # GOALLENS DYNAMIC CLUB BRANDING
 # ==========================================
 
 if club_branding:
 
-    club_id = club_branding[0]
-    club_name = club_branding[1]
-    badge_path = PROJECT_ROOT / club_branding[2]
+    club_id = club_branding["club_id"]
+    club_name = club_branding["club_name"]
+    badge_path = club_branding["badge_path"]
 
-    club_colour = club_branding[3]
-    secondary_colour = club_branding[4]
-    accent_colour = club_branding[5]
+    club_colour = club_branding["primary_colour"] or "#16A36A"
+    secondary_colour = club_branding["secondary_colour"] or "#FFFFFF"
+    accent_colour = club_branding["accent_colour"] or "#1C2C5B"
 
     # Load and encode the selected club badge
-    if badge_path.is_file():
+    if badge_path and badge_path.is_file():
 
         with open(badge_path, "rb") as image_file:
             club_badge_base64 = base64.b64encode(
@@ -683,7 +657,8 @@ else:
     club_badge_base64 = None
 
 
-
+st.write("Primary colour:", club_colour)
+st.write("Secondary colour:", secondary_colour)
 
 st.html(
     f"""
@@ -692,14 +667,26 @@ st.html(
         overflow: hidden;
         padding: 30px 40px;
         border-radius: 14px;
-        background:
-            radial-gradient(
-                 ellipse at 12% 50%,
-                 {club_colour}AA 0%,
-                 {club_colour}55 35%,
-                 transparent 75%
-            ),
-            linear-gradient(110deg, #17211c, #101713);
+background:
+    radial-gradient(
+        ellipse at 8% 50%,
+        {club_colour}CC 0%,
+        {club_colour}77 28%,
+        {club_colour}22 55%,
+        transparent 75%
+    ),
+    radial-gradient(
+        ellipse at 55% 50%,
+        {secondary_colour}66 0%,
+        {secondary_colour}33 30%,
+        transparent 65%
+    ),
+    linear-gradient(
+        110deg,
+        #17211c,
+        #101713
+    );
+
         border: 1px solid #29372f;
         box-shadow: inset 0 0 35px rgba(0,0,0,0.25);
         margin: 20px 0 30px 0;

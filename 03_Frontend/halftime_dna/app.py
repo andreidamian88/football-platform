@@ -59,6 +59,168 @@ def get_database_connection():
 
 
 # ==========================================
+# GOALLENS V2 - DYNAMIC FILTERS
+# ==========================================
+
+def get_available_countries(connection):
+    """Return countries with available match data."""
+
+    with connection.cursor() as cursor:
+        cursor.execute("""
+            SELECT DISTINCT c.country
+            FROM competitions c
+            JOIN matches m
+                ON m.competition_id = c.competition_id
+            ORDER BY c.country;
+        """)
+        return [row[0] for row in cursor.fetchall()]
+
+
+def get_competitions_by_country(connection, country):
+    """Return competitions with match data for a country."""
+
+    with connection.cursor() as cursor:
+        cursor.execute("""
+            SELECT DISTINCT
+                c.competition_id,
+                c.competition_name
+            FROM competitions c
+            JOIN matches m
+                ON m.competition_id = c.competition_id
+            WHERE c.country = %s
+            ORDER BY c.competition_name;
+        """, (country,))
+
+        return cursor.fetchall()
+
+
+def get_seasons_by_competition(connection, competition_id):
+    """Return available seasons for a competition."""
+
+    with connection.cursor() as cursor:
+        cursor.execute("""
+            SELECT DISTINCT season
+            FROM matches
+            WHERE competition_id = %s
+            ORDER BY season DESC;
+        """, (competition_id,))
+
+        return [row[0] for row in cursor.fetchall()]
+
+
+def get_clubs_by_competition(connection, competition_id):
+    """Return clubs registered in a competition."""
+
+    with connection.cursor() as cursor:
+        cursor.execute("""
+            SELECT DISTINCT
+                c.club_id,
+                c.club_name
+            FROM club_competitions cc
+            JOIN clubs c
+                ON c.club_id = cc.club_id
+            WHERE cc.competition_id = %s
+            ORDER BY c.club_name;
+        """, (competition_id,))
+
+        return cursor.fetchall()
+
+
+# ==========================================
+# GOALLENS V2 - RETRIEVE ANALYSIS DATA
+# ==========================================
+
+def get_competition_overview_v2(connection, competition_id, season):
+    """Retrieve overview statistics for a selected competition and season."""
+
+    try:
+        with connection.cursor() as cursor:
+            cursor.execute("""
+                SELECT
+                    competition_id,
+                    competition,
+                    season,
+                    total_fixtures,
+                    completed_matches,
+                    home_leads,
+                    away_leads,
+                    level_at_halftime,
+                    home_leads_protected,
+                    away_leads_protected,
+                    home_lead_protection_pct,
+                    away_lead_protection_pct,
+                    home_points_dropped,
+                    away_points_dropped,
+                    home_comeback_wins,
+                    away_comeback_wins
+                FROM vw_halftime_dna_overview_v2
+                WHERE competition_id = %s
+                  AND season = %s;
+            """, (competition_id, season))
+
+            result = cursor.fetchone()
+
+            if result is None:
+                return None
+
+            columns = [description[0] for description in cursor.description]
+
+            return dict(zip(columns, result))
+
+    except psycopg2.Error as error:
+        st.error("Could not retrieve V2 competition overview.")
+        st.error(str(error))
+        return None
+
+
+def get_club_behaviour_v2(connection, competition_id, season):
+    """Retrieve club behaviour for a selected competition and season."""
+
+    try:
+        with connection.cursor() as cursor:
+            cursor.execute("""
+                SELECT
+                    competition_id,
+                    competition,
+                    season,
+                    club_id,
+                    club_name,
+                    venue,
+                    completed_matches,
+                    halftime_leads,
+                    leads_protected,
+                    leads_drawn,
+                    leads_lost,
+                    points_dropped,
+                    comeback_opportunities,
+                    comeback_wins,
+                    avoided_defeats,
+                    lead_protection_pct,
+                    comeback_win_pct,
+                    avoided_defeat_pct
+                FROM vw_halftime_dna_team_behaviour_v2
+                WHERE competition_id = %s
+                  AND season = %s
+                ORDER BY club_name, venue;
+            """, (competition_id, season))
+
+            results = cursor.fetchall()
+
+            columns = [description[0] for description in cursor.description]
+
+            return [
+                dict(zip(columns, row))
+                for row in results
+            ]
+
+    except psycopg2.Error as error:
+        st.error("Could not retrieve V2 club behaviour.")
+        st.error(str(error))
+        return []
+    
+
+
+# ==========================================
 # RETRIEVE CLUB BEHAVIOUR
 # ==========================================
 
